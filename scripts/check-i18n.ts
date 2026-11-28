@@ -86,6 +86,15 @@ try {
 	setLocale("en");
 	assert.equal(t("bodyText"), "My body text", "Both language files are read after editing, without rebuilding");
 	assert.equal(await readFile(path.join(folder, "fr.json"), "utf8"), editedFrench, "Custom files are not overwritten or reformatted");
+	for (const language of ["en", "fr"] as const) for (const oldMessage of ["Program not detected. Install it, then check again.", "{program} is not installed."]) {
+		const filename = path.join(folder, language + ".json");
+		const catalogue = JSON.stringify({ bodyText: "CUSTOM_BODY", programNotDetectedInstallItThenCheckAgain: oldMessage });
+		await writeFile(filename, catalogue);
+		assert.deepEqual(await loadTranslationFiles(folder), [], "Existing translation catalogues load with either previous message signature");
+		assert.equal(t("bodyText", {}, language), "CUSTOM_BODY");
+		assert.ok(t("programNotInstalled", { program: "Pandoc" }, language).includes("Pandoc"), "The new message uses its bundled translation when absent from an old catalogue");
+		assert.equal(await readFile(filename, "utf8"), catalogue, "Existing translation files stay unchanged");
+	}
 	setLocale("fr");
 	for (const invalid of ["{", "[]", JSON.stringify({ bodyText: 123 }), JSON.stringify({ bodyText: "" }), JSON.stringify({ bodyText: "Partiel", headingLevel: "Titre sans paramètre" }), JSON.stringify({ bodyText: "{unexpected}" })]) {
 		await writeFile(path.join(folder, "fr.json"), invalid);

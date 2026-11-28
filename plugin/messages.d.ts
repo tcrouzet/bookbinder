@@ -320,7 +320,7 @@ interface BookbinderMessages {
 	previewTabrule: string;
 	previewThirdParagraph: string;
 	printIsbn: string;
-	programNotDetectedInstallItThenCheckAgain: string;
+	programNotInstalled: string;
 	programPathNotFound: string;
 	projectAccessDenied: string;
 	projectChangedElsewhere: string;

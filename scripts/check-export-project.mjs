@@ -63,7 +63,7 @@ for (const format of ["pdf", "docx", "epub"]) {
 for (const language of ["fr", "en"]) for (const [format, tool] of [["pdf", "pandoc"], ["docx", "pandoc"], ["epub", "pandoc"], ["pdf", "xelatex"]]) {
 	setLocale(language);
 	const program = tool === "pandoc" ? "Pandoc" : "LaTeX";
-	toolResults.set(tool, { state: "missing", message: t("programNotDetectedInstallItThenCheckAgain", { program }) });
+	toolResults.set(tool, { state: "missing", message: t("programNotInstalled", { program }) });
 	const folder = new TFolder("missing-" + language + "-" + format + "-" + tool);
 	new TFile("Chapter.md", folder);
 	const directory = path.join(root, folder.path); await mkdir(directory);
