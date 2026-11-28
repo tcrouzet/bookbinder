@@ -1,6 +1,6 @@
 {
   "name": "bookbinder",
-  "version": "0.0.15",
+  "version": "0.0.16",
   "description": "Production de livres depuis Obsidian avec Pandoc et LaTeX",
   "main": "main.js",
   "type": "module",
