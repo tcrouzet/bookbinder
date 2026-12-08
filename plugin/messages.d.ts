@@ -51,6 +51,9 @@ interface BookbinderMessages {
 	tocLevel: string;
 	epubTocDescription: string;
 	epubSplitLevel: string;
+	mergeTocHeadings: string;
+	firstTocHeading: string;
+	secondTocHeading: string;
 	folio: string;
 	inner: string;
 	outer: string;

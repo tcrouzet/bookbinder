@@ -272,6 +272,33 @@ assert.ok(Math.abs(flow.titleWidth - flow.words) < 1, "Le filet du H2 épouse la
 assert.equal(flow.fixedWidth, 5 * flow.fontSize);
 assert.equal(flow.gap, 0.5 * flow.fontSize);
 assert.equal(flow.thickness, Math.floor(0.125 * flow.fontSize));
+for (const [mode, splitLevel, pageBreak, merged] of [
+	["ensemble", 1, "auto", true], ["fichiers-distincts", 2, undefined, false], ["saut-force", 1, "always", false],
+]) {
+	const destination = path.join(directory, `sommaire-${mode}.epub`);
+	await exportEpub({
+		...request, output: destination,
+		sources: [{ path: path.join(directory, "sommaire.md"), content: "# *Partie* {#partie-test}\n\n## Chapitre {#chapitre-test}\n\n### Sous-section {#section-test}\n\nTexte.\n\n## Suite {#suite-test}\n\nFin." }],
+		project: parseProject({ cover: "cover.jpg", epub: { toc: true, "toc-depth": 3, "split-level": splitLevel,
+			"toc-merge": { first: 1, second: 2, separator: " <&> " }, headings: { h2: pageBreak ? { "page-break-before": pageBreak } : {} },
+		} }, "Sommaire"),
+	});
+	const nav = (await exec("/usr/bin/unzip", ["-p", destination, "EPUB/nav.xhtml"])).stdout;
+	const ncx = (await exec("/usr/bin/unzip", ["-p", destination, "EPUB/toc.ncx"])).stdout;
+	const navMerged = /href="([^"]+#partie-test)"><em>Partie<\/em> &lt;&amp;&gt; Chapitre<\/a>/.test(nav);
+	const ncxMerged = /<text>Partie &lt;&amp;&gt; Chapitre<\/text>\s*<\/navLabel>\s*<content\b[^>]*src="[^"]+#partie-test"/.test(ncx);
+	assert.equal(navMerged, merged, mode + " : fusion XHTML");
+	assert.equal(ncxMerged, merged, mode + " : fusion NCX");
+	for (const [name, xml] of [["nav.xhtml", nav], ["toc.ncx", ncx]]) {
+		assert.equal(xml.includes("#chapitre-test"), !merged, "L’entrée du second titre ne doit pas être dupliquée");
+		assert.match(xml, /#section-test/);
+		assert.match(xml, /#suite-test/);
+		const file = path.join(directory, mode + "-" + name);
+		await writeFile(file, xml);
+		await exec("/usr/bin/xmllint", ["--noout", "--nonet", file]);
+	}
+	await colophonNavigation(destination);
+}
 const repeatedOutput = path.join(directory, "Titres repetes.epub");
 await exportEpub({ ...request, sources: [...repeatedSources, { path: path.join(directory, "colophon-existant.md"), content: "# Colophon {#bookbinder-colophon}\n\nUn chapitre du manuscrit." }], project: parseProject({ cover: "cover.jpg", epub: { "split-level": 1 } }, "Titres répétés"), output: repeatedOutput });
 const repeatedColophons = await colophonNavigation(repeatedOutput);

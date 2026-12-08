@@ -183,7 +183,7 @@ const check = async assets => {
 	assert(paper.querySelector('[aria-label="Largeur (mm)"]').value === "162.5", "Changer de format préserve les dimensions personnalisées");
 	const epubPanel = panels[3];
 	for (const [index, format] of ["pdf", "docx", "epub"].entries()) {
-		const settings = { toc: format !== "epub", tocDepth: 2, splitLevel: 3 };
+		const settings = { toc: format !== "epub", tocDepth: 2, splitLevel: 3, tocMerge: undefined };
 		const toc = makeEl("div"); formatPanels[index].children[0].append(toc);
 		let tocChanges = 0; BookUI.mountTableOfContents(toc, settings, format, () => tocChanges++, makeEl);
 		const toggle = toc.querySelector('[aria-label="Afficher le sommaire"]'), depth = toc.querySelector('[aria-label="Profondeur"]');
@@ -197,6 +197,17 @@ const check = async assets => {
 			assert(split?.value === "3" && split.options.length === 6 && !split.disabled, "Le découpage est disponible sans sommaire et affiche le niveau enregistré");
 			split.value = "1"; split.dispatchEvent(new Event("change"));
 			assert(settings.splitLevel === 1 && settings.tocDepth === 6 && tocChanges === 3, "Le découpage se règle indépendamment du sommaire");
+			const merge = toc.querySelector('[aria-label="Fusionner les titres du même fichier"]');
+			assert(!merge.checked && !settings.tocMerge, "La fusion se choisit par projet");
+			merge.click();
+			const first = toc.querySelector('[aria-label="Premier titre"]'), second = toc.querySelector('[aria-label="Second titre"]');
+			const separator = toc.querySelector('[aria-label="Séparateur"]');
+			assert(first.value === "1" && second.value === "2" && separator.value === " - ", "Les réglages par défaut proposent H1 - H2");
+			second.value = "3"; second.dispatchEvent(new Event("change"));
+			separator.value = " / "; separator.dispatchEvent(new Event("input"));
+			assert(settings.tocMerge.second === 3 && settings.tocMerge.separator === " / ", "Le niveau et le séparateur sont modifiables");
+			merge.click();
+			assert(!settings.tocMerge && first.closest(".bookbinder-page-fields").hidden, "Désactiver la fusion masque ses réglages");
 		} else assert(!split, "Le découpage en fichiers est propre à l’EPUB");
 		toggle.value = "true"; toggle.dispatchEvent(new Event("change"));
 		assert(settings.toc && !depth.disabled && depth.value === "6", "Réactiver le sommaire conserve la profondeur choisie");

@@ -22,6 +22,8 @@ export const noteSeparators = new Map([
 	["odd", { get label() { return t("oddPageBreak"); }, pageBreak: "right" }],
 ]);
 
+export interface TocMerge { first: number; second: number; separator: string }
+
 export interface BookProject {
 	metadata: Record<string, unknown>;
 	filename: string;
@@ -32,6 +34,7 @@ export interface BookProject {
 	separator?: string;
 	toc: boolean;
 	tocDepth: number;
+	tocMerge?: TocMerge;
 	titlePage: { copyright: boolean; characterCount: boolean };
 	splitLevel: number;
 	style: Record<string, string | number>;
@@ -180,6 +183,17 @@ export function parseProject(value: unknown, defaultTitle: string, format: "epub
 		throw new Error(t("epubSeparatorMustContainSeparatorCharacters"));
 	}
 	if (epub.toc !== undefined && typeof epub.toc !== "boolean") throw new Error(t("fieldNameInvalidPresentationValue", { field: format, name: "toc" }));
+	let tocMerge: TocMerge | undefined;
+	if (format === "epub" && epub["toc-merge"] != null) {
+		const merge = object(epub["toc-merge"], "epub.toc-merge");
+		const separator = merge.separator ?? " - ";
+		if (typeof separator !== "string" || /[\x00-\x1f\ufffe\uffff]/.test(separator)) throw new Error(t("fieldNameInvalidPresentationValue", { field: "epub.toc-merge", name: "separator" }));
+		tocMerge = {
+			first: depth(merge.first, 1, "epub.toc-merge.first"),
+			second: depth(merge.second, 2, "epub.toc-merge.second"),
+			separator,
+		};
+	}
 	const titlePage = object(epub["title-page"], `${format}.title-page`);
 	for (const [name, value] of Object.entries(titlePage)) {
 		if (!["copyright", "character-count"].includes(name) || typeof value !== "boolean" || format === "epub") throw new Error(t("fieldNameInvalidPresentationValue", { field: `${format}.title-page`, name }));
@@ -196,6 +210,7 @@ export function parseProject(value: unknown, defaultTitle: string, format: "epub
 		separator: epub.separator,
 		toc: epub.toc ?? format !== "epub",
 		tocDepth: depth(epub["toc-depth"], 2, `${format}.toc-depth`),
+		tocMerge,
 		titlePage: { copyright: titlePage.copyright === true, characterCount: titlePage["character-count"] === true },
 		splitLevel: depth(epub["split-level"], 2, `${format}.split-level`),
 		style: paragraph,

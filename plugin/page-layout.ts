@@ -31,35 +31,50 @@ export function mountTitlePage(container: HTMLElement, options: BookProject["tit
 	const help = makeEl("p"); help.className = "bookbinder-muted"; help.textContent = t("titlePageDetailsDescription"); container.append(help);
 }
 
-export function mountTableOfContents(container: HTMLElement, project: Pick<BookProject, "toc" | "tocDepth" | "splitLevel">, format: "pdf" | "docx" | "epub", changed: () => void, makeEl: typeof createEl = createEl): void {
+export function mountTableOfContents(container: HTMLElement, project: Pick<BookProject, "toc" | "tocDepth" | "splitLevel" | "tocMerge">, format: "pdf" | "docx" | "epub", changed: () => void, makeEl: typeof createEl = createEl): void {
 	const heading = makeEl("h3"); heading.textContent = t("tableOfContents"); container.append(heading);
 	const fields = makeEl("div"); fields.className = "bookbinder-page-fields"; container.append(fields);
-	const field = (name: string, parent: HTMLElement = fields) => {
+	const field = <K extends "select" | "input">(name: string, tag: K, parent: HTMLElement = fields) => {
 		const label = makeEl("label"); label.className = "bookbinder-page-field";
 		const text = makeEl("span"); text.textContent = name; label.append(text);
-		const select = makeEl("select"); select.classList.add("dropdown"); select.setAttribute("aria-label", name); label.append(select); parent.append(label); return select;
+		const control = makeEl(tag);
+		if (tag === "select") control.classList.add("dropdown");
+		control.setAttribute("aria-label", name); label.append(control); parent.append(label); return control;
 	};
-	const levelField = (name: string, key: "tocDepth" | "splitLevel", parent?: HTMLElement) => {
-		const select = field(name, parent);
+	const levelField = (name: string, value: number, set: (level: number) => void, parent?: HTMLElement) => {
+		const select = field(name, "select", parent);
 		for (let level = 1; level <= 6; level++) {
 			const option = makeEl("option"); option.value = String(level); option.textContent = t("tocLevel", { level }); select.append(option);
 		}
-		select.value = String(project[key]);
-		select.addEventListener("change", () => { project[key] = Number(select.value); changed(); });
+		select.value = String(value);
+		select.addEventListener("change", () => { set(Number(select.value)); changed(); });
 		return select;
 	};
-	const enabled = field(t("includeTableOfContents"));
+	const enabled = field(t("includeTableOfContents"), "select");
 	for (const [value, text] of [["true", t("yes")], ["false", t("no")]]) {
 		const option = makeEl("option"); option.value = value; option.textContent = text; enabled.append(option);
 	}
 	enabled.value = String(project.toc);
-	const depth = levelField(t("tocDepth"), "tocDepth");
+	const depth = levelField(t("tocDepth"), project.tocDepth, value => { project.tocDepth = value; });
 	depth.disabled = !project.toc && format !== "epub";
 	enabled.addEventListener("change", () => { project.toc = enabled.value === "true"; depth.disabled = !project.toc && format !== "epub"; changed(); });
 	if (format === "epub") {
 		const help = makeEl("p"); help.className = "bookbinder-muted"; help.textContent = t("epubTocDescription"); container.append(help);
 		const splitFields = makeEl("div"); splitFields.className = "bookbinder-page-fields"; container.append(splitFields);
-		levelField(t("epubSplitLevel"), "splitLevel", splitFields);
+		levelField(t("epubSplitLevel"), project.splitLevel, value => { project.splitLevel = value; }, splitFields);
+		const toggle = field(t("mergeTocHeadings"), "input", splitFields);
+		toggle.type = "checkbox"; toggle.checked = Boolean(project.tocMerge);
+		const merge = project.tocMerge ?? { first: 1, second: 2, separator: " - " };
+		const mergeFields = makeEl("div"); mergeFields.className = "bookbinder-page-fields"; mergeFields.hidden = !toggle.checked; container.append(mergeFields);
+		levelField(t("firstTocHeading"), merge.first, value => { merge.first = value; }, mergeFields);
+		levelField(t("secondTocHeading"), merge.second, value => { merge.second = value; }, mergeFields);
+		const separator = field(t("separator"), "input", mergeFields);
+		separator.type = "text"; separator.value = merge.separator;
+		separator.addEventListener("input", () => { merge.separator = separator.value; changed(); });
+		toggle.addEventListener("change", () => {
+			project.tocMerge = toggle.checked ? merge : undefined;
+			mergeFields.hidden = !toggle.checked; changed();
+		});
 	}
 }
 

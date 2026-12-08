@@ -9,7 +9,7 @@ import type { CoverOptions } from "./cover";
 import { saveGeneratedFile, type ExistingOutputChoice } from "./output";
 import { readFontLibrary, resolveFont } from "./font-library.ts";
 import { epubSplitLevel, resolveFontFamilies } from "./presentation.ts";
-import { activeRuleDefinitions } from "./book-styles.ts";
+import { activeRuleDefinitions, contextRules } from "./book-styles.ts";
 
 export interface BookSource { path: string; content: string }
 
@@ -92,7 +92,8 @@ export async function exportEpub(request: EpubRequest): Promise<string | undefin
 		const navigationPath = path.join(temporary, "epub-navigation.lua");
 		await writeFile(navigationPath, navigation);
 		const preamble = "bookbinder-preamble-" + randomUUID();
-		const args = ["--to=epub3", "--standalone", "--fail-if-warnings", `--toc-depth=${project.tocDepth}`, `--split-level=${epubSplitLevel(project)}`, "--wrap=none"];
+		const splitLevel = epubSplitLevel(project);
+		const args = ["--to=epub3", "--standalone", "--fail-if-warnings", `--toc-depth=${project.tocDepth}`, `--split-level=${splitLevel}`, "--wrap=none"];
 		if ([project.style, ...Object.values(project.headings), ...Object.values(project.styles), ...Object.values(project.rules)].some(values => values["vertical-align"] !== undefined)) args.push("--metadata=bookbinder-character-position:true");
 		if (project.toc) args.push("--toc");
 		for (const name of ["book-reader.lua", "epub-tab.lua", "epub-thin-space.lua"]) {
@@ -138,7 +139,24 @@ export async function exportEpub(request: EpubRequest): Promise<string | undefin
 		args.push(`--metadata-file=${path.join(temporary, "metadata.json")}`, `--epub-cover-image=${coverFile}`, `--output=${result}`);
 		await runPandoc(request.pandoc, args, directory, JSON.stringify({ sources, pageBreak, preamble, ruleDefinitions: activeRuleDefinitions(project), disabledRules: project.disabledRules, separator: project.separator,
 			colophon: metadata.colophon ?? "", colophonTitle: t("colophon", {}, bookLocale), colophonCredit: t("generatedByBookbinderOn", { date: now.toLocaleDateString(bookLocale) }, bookLocale) }));
-		await runPandoc(request.pandoc, ["lua", navigationPath, result, preamble], directory, "");
+		let tocMerge;
+		if (project.tocMerge) {
+			const { second } = project.tocMerge;
+			const heading = "h" + second;
+			const forcedBreak = (values: Record<string, string | number> = {}) => {
+				if (values["page-position"] === "one-third") return true;
+				const value = values["page-break-before"];
+				return ["always", "page", "left", "right"].includes(String(value)) ? true : ["auto", "avoid"].includes(String(value)) ? false : undefined;
+			};
+			const secondStartsPage = forcedBreak(project.headings[heading]) ??
+				(!cssFiles.length && second <= 4 || second > splitLevel && second <= project.splitLevel);
+			const ruleBreaks = contextRules.filter(rule => rule.paragraph === heading && !rule.pseudo && !project.disabledRules.includes(rule.kind!)).flatMap(rule => {
+				const value = forcedBreak(project.rules[rule.selector]);
+				return value === undefined ? [] : [[rule.marker, value]];
+			});
+			tocMerge = { ...project.tocMerge, secondStartsPage, ruleBreaks };
+		}
+		await runPandoc(request.pandoc, ["lua", navigationPath, result, preamble], directory, JSON.stringify(tocMerge ?? null));
 		return await saveGeneratedFile(result, output, request.confirmOverwrite);
 	} finally {
 		await rm(temporary, { recursive: true, force: true });
