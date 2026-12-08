@@ -13,6 +13,10 @@ export interface BookStyle {
 	scope?: "book";
 }
 
+export function supportsBottomRule(selector: string): boolean {
+	return /^(?:h[1-6]|h1\.title|p(?:\.tab)?|blockquote p|section\.footnotes p|\.bookbinder-colophon p)$/.test(selector);
+}
+
 export const bookStyles: BookStyle[] = [
 	{ selector: "p", get label() { return t("bodyText"); } },
 	...[1, 2, 3, 4, 5, 6].map(level => ({ selector: "h" + level, get label() { return t("headingLevel", { level }); } })),

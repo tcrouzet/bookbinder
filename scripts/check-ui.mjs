@@ -183,7 +183,7 @@ const check = async assets => {
 	assert(paper.querySelector('[aria-label="Largeur (mm)"]').value === "162.5", "Changer de format préserve les dimensions personnalisées");
 	const epubPanel = panels[3];
 	for (const [index, format] of ["pdf", "docx", "epub"].entries()) {
-		const settings = { toc: format !== "epub", tocDepth: 2 };
+		const settings = { toc: format !== "epub", tocDepth: 2, splitLevel: 3 };
 		const toc = makeEl("div"); formatPanels[index].children[0].append(toc);
 		let tocChanges = 0; BookUI.mountTableOfContents(toc, settings, format, () => tocChanges++, makeEl);
 		const toggle = toc.querySelector('[aria-label="Afficher le sommaire"]'), depth = toc.querySelector('[aria-label="Profondeur"]');
@@ -192,6 +192,12 @@ const check = async assets => {
 		assert(settings.tocDepth === 6 && tocChanges === 1, "Le choix de profondeur est enregistré");
 		toggle.value = "false"; toggle.dispatchEvent(new Event("change"));
 		assert(!settings.toc && depth.disabled === (format !== "epub"), "Sans sommaire imprimé, la profondeur EPUB reste disponible pour la navigation");
+		const split = toc.querySelector('[aria-label="Découpage en fichiers"]');
+		if (format === "epub") {
+			assert(split?.value === "3" && split.options.length === 6 && !split.disabled, "Le découpage est disponible sans sommaire et affiche le niveau enregistré");
+			split.value = "1"; split.dispatchEvent(new Event("change"));
+			assert(settings.splitLevel === 1 && settings.tocDepth === 6 && tocChanges === 3, "Le découpage se règle indépendamment du sommaire");
+		} else assert(!split, "Le découpage en fichiers est propre à l’EPUB");
 		toggle.value = "true"; toggle.dispatchEvent(new Event("change"));
 		assert(settings.toc && !depth.disabled && depth.value === "6", "Réactiver le sommaire conserve la profondeur choisie");
 		if (format !== "epub") {
@@ -643,10 +649,10 @@ const check = async assets => {
 	assert(field("Position du titre").value === "", "Les titres restent en position Auto par défaut");
 	change("Marge haute (em)", "2", "input"); change("Saut de page avant", "auto");
 	change("Position du titre", "one-third");
-	assert(presentation.headings.h2["page-position"] === "one-third" && field("Saut de page avant").disabled && field("Saut de page avant").value === "always" && field("Espace avant le titre (mm)").value === "50", "Le démarrage avec espacement impose une nouvelle page à hauteur fixe");
+	assert(presentation.headings.h2["page-position"] === "one-third" && field("Saut de page avant").value === "always" && field("Espace avant le titre (mm)").value === "50", "Le démarrage avec espacement impose une nouvelle page à hauteur fixe");
 	const previousHeadingBreak = presentation.headings.h2["page-break-before"];
 	presentation.headings.h2["page-break-before"] = "left"; editor.refresh();
-	assert(field("Saut de page avant").value === "always" && field("Saut de page avant").disabled, "En EPUB, le tiers de page conserve son saut imposé malgré une ancienne valeur de parité");
+	assert(field("Saut de page avant").value === "always", "En EPUB, le tiers de page conserve son saut imposé malgré une ancienne valeur de parité");
 	presentation.headings.h2["page-break-before"] = previousHeadingBreak; editor.refresh();
 	assert(Math.abs(parseFloat(computed("h2").paddingTop) - 50 * 96 / 25.4) < 0.1 && computed("h2").marginTop === "0px", "Le décalage est conservé au début d’une page, sans marge haute supplémentaire");
 	change("Espace avant le titre (mm)", "40", "input");
@@ -667,6 +673,16 @@ const check = async assets => {
 	change("Corps (em)", "1.75", "input");
 	change("Position du titre", "");
 	assert(!field("Marge haute (em)").disabled && field("Marge haute (em)").value === "2" && field("Saut de page avant").value === "auto" && parseFloat(computed("h2").paddingTop) === 0, "Auto restaure la marge haute et le saut de page antérieurs");
+	change("Position du titre", "one-third");
+	change("Saut de page avant", "auto");
+	assert(presentation.headings.h2["page-position"] === undefined && computed("h2").breakBefore === "auto" && computed("h2").paddingTop === "0px", "Sans saut désactive la position avec espacement");
+	change("Filet sous le texte", "fixed");
+	change("Largeur fixe (em)", "4", "input");
+	change("Épaisseur du filet (em)", "0,125", "input");
+	change("Distance sous le texte (em)", "0.5", "input");
+	const decoration = frame.contentWindow.getComputedStyle(frame.contentDocument.querySelector("h2"), "::after");
+	assert(decoration.width === "112px" && decoration.marginTop === "14px" && decoration.borderBottomWidth === "3px", "Le filet du titre reprend les mesures saisies");
+	change("Filet sous le texte", "");
 	change("Position du titre", "one-third");
 	const bytes = Uint8Array.from(atob(assets.font), character => character.charCodeAt(0));
 	const filename = "library:" + assets.fontName;

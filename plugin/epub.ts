@@ -1,13 +1,14 @@
 import { resolveLocale, t } from "./i18n.ts";
 import * as timers from "node:timers";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 import { prepareMarkdown, projectCss, localResource, isProjectNote, noteSeparators, type BookProject } from "./project";
 import type { CoverOptions } from "./cover";
 import { saveGeneratedFile, type ExistingOutputChoice } from "./output";
 import { readFontLibrary, resolveFont } from "./font-library.ts";
-import { resolveFontFamilies } from "./presentation.ts";
+import { epubSplitLevel, resolveFontFamilies } from "./presentation.ts";
 import { activeRuleDefinitions } from "./book-styles.ts";
 
 export interface BookSource { path: string; content: string }
@@ -86,7 +87,12 @@ export async function exportEpub(request: EpubRequest): Promise<string | undefin
 	// Staging beside the destination keeps replacement on the same filesystem.
 	const temporary = await mkdtemp(path.join(path.dirname(output), ".bookbinder-"));
 	try {
-		const args = ["--to=epub3", "--standalone", "--fail-if-warnings", `--toc-depth=${project.tocDepth}`, `--split-level=${project.splitLevel}`, "--wrap=none"];
+		const navigation = resources["lua/epub-navigation.lua"];
+		if (!navigation) throw new Error(t("missingPluginResourceFilename", { filename: "lua/epub-navigation.lua" }));
+		const navigationPath = path.join(temporary, "epub-navigation.lua");
+		await writeFile(navigationPath, navigation);
+		const preamble = "bookbinder-preamble-" + randomUUID();
+		const args = ["--to=epub3", "--standalone", "--fail-if-warnings", `--toc-depth=${project.tocDepth}`, `--split-level=${epubSplitLevel(project)}`, "--wrap=none"];
 		if ([project.style, ...Object.values(project.headings), ...Object.values(project.styles), ...Object.values(project.rules)].some(values => values["vertical-align"] !== undefined)) args.push("--metadata=bookbinder-character-position:true");
 		if (project.toc) args.push("--toc");
 		for (const name of ["book-reader.lua", "epub-tab.lua", "epub-thin-space.lua"]) {
@@ -105,7 +111,7 @@ export async function exportEpub(request: EpubRequest): Promise<string | undefin
 			args.push(`--css=${path.join(temporary, "base.css")}`);
 		}
 		const separatorCss = pageBreak ? `\nbody .bookbinder-note-start{page-break-before:${pageBreak};break-before:${pageBreak === "always" ? "page" : pageBreak}}` : "";
-		await writeFile(path.join(temporary, "presentation.css"), projectCss(project, lookup) + separatorCss);
+		await writeFile(path.join(temporary, "presentation.css"), projectCss(project, lookup) + separatorCss + "\nh1.bookbinder-epub-preamble{display:none!important}");
 		args.push(`--css=${path.join(temporary, "presentation.css")}`, ...fonts.map(filename => `--epub-embed-font=${filename}`));
 		const now = new Date();
 		let count = 0;
@@ -130,8 +136,9 @@ export async function exportEpub(request: EpubRequest): Promise<string | undefin
 		}
 		const result = path.join(temporary, "book.epub");
 		args.push(`--metadata-file=${path.join(temporary, "metadata.json")}`, `--epub-cover-image=${coverFile}`, `--output=${result}`);
-		await runPandoc(request.pandoc, args, directory, JSON.stringify({ sources, pageBreak, ruleDefinitions: activeRuleDefinitions(project), disabledRules: project.disabledRules, separator: project.separator,
+		await runPandoc(request.pandoc, args, directory, JSON.stringify({ sources, pageBreak, preamble, ruleDefinitions: activeRuleDefinitions(project), disabledRules: project.disabledRules, separator: project.separator,
 			colophon: metadata.colophon ?? "", colophonTitle: t("colophon", {}, bookLocale), colophonCredit: t("generatedByBookbinderOn", { date: now.toLocaleDateString(bookLocale) }, bookLocale) }));
+		await runPandoc(request.pandoc, ["lua", navigationPath, result, preamble], directory, "");
 		return await saveGeneratedFile(result, output, request.confirmOverwrite);
 	} finally {
 		await rm(temporary, { recursive: true, force: true });

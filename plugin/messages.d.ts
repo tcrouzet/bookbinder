@@ -50,6 +50,7 @@ interface BookbinderMessages {
 	tocDepth: string;
 	tocLevel: string;
 	epubTocDescription: string;
+	epubSplitLevel: string;
 	folio: string;
 	inner: string;
 	outer: string;
@@ -115,6 +116,12 @@ interface BookbinderMessages {
 	bottom: string;
 	bottomMargin: string;
 	bottomPageMargin: string;
+	bottomRule: string;
+	bottomRuleGap: string;
+	bottomRuleThickness: string;
+	fixedWidth: string;
+	noBottomRule: string;
+	textWidth: string;
 	browse: string;
 	browseDialog: string;
 	bulletedList: string;

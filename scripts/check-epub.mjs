@@ -212,6 +212,66 @@ async function colophonNavigation(filename) {
 	return links;
 }
 assert.equal((await colophonNavigation(output)).length, 1);
+const sameTitleOutput = path.join(directory, "Partie-homonyme.epub");
+await exportEpub({
+	...request, output: sameTitleOutput,
+	sources: [{ path: path.join(directory, "homonyme.md"), content: "AVANTPROPOS\n\n## Ouverture\n\nDEBUT\n\n# Même titre\n\nPARTIEHOMONYME" }],
+	project: parseProject({ title: "Même titre", cover: "cover.jpg", epub: { toc: true } }, "Même titre"),
+});
+const sameTitleNav = (await exec("/usr/bin/unzip", ["-p", sameTitleOutput, "EPUB/nav.xhtml"])).stdout;
+assert.doesNotMatch(sameTitleNav, /#bookbinder-preamble-/, "L’avant-propos sans titre ne crée aucune entrée artificielle");
+const sameTitleLinks = Array.from(sameTitleNav.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>Même titre<\/a>/g), match => match[1]);
+assert.equal(sameTitleLinks.length, 1, "Le sommaire contient la partie homonyme une seule fois");
+const sameTitleTarget = new URL(sameTitleLinks[0], "https://book.test/EPUB/nav.xhtml");
+const sameTitleChapter = (await exec("/usr/bin/unzip", ["-p", sameTitleOutput, sameTitleTarget.pathname.slice(1)])).stdout;
+assert.match(sameTitleChapter, /PARTIEHOMONYME/);
+assert.ok(sameTitleChapter.includes(`id="${decodeURIComponent(sameTitleTarget.hash.slice(1))}"`), "L’ancre vise la partie homonyme");
+assert.match(sameTitleNav, />Ouverture<\/a>/, "Les sous-titres du début restent dans le sommaire");
+const sameTitleNcx = (await exec("/usr/bin/unzip", ["-p", sameTitleOutput, "EPUB/toc.ncx"])).stdout;
+assert.doesNotMatch(sameTitleNcx, /<content\b[^>]*src="[^"]*title_page\.xhtml"/, "La page de titre est absente du sommaire NCX");
+assert.doesNotMatch(sameTitleNcx, /#bookbinder-preamble-/);
+const sameTitleNcxLinks = Array.from(sameTitleNcx.matchAll(/<navLabel>\s*<text>Même titre<\/text>\s*<\/navLabel>\s*<content\b[^>]*src="([^"]+)"/g), match => match[1]);
+assert.deepEqual(sameTitleNcxLinks, sameTitleLinks, "Le sommaire NCX mène à la même partie");
+const titlePage = (await exec("/usr/bin/unzip", ["-p", sameTitleOutput, "EPUB/text/title_page.xhtml"])).stdout;
+assert.match(titlePage, /<h1 class="title">Même titre<\/h1>/, "La page de titre reste dans le livre");
+const sameTitleBytes = await readFile(sameTitleOutput);
+assert.equal(sameTitleBytes.subarray(30, 38).toString(), "mimetype", "Le type MIME reste la première entrée de l’archive");
+assert.equal(sameTitleBytes.readUInt16LE(8), 0, "Le type MIME n’est pas compressé");
+const continuousOutput = path.join(directory, "Titres-ensemble.epub");
+await exportEpub({
+	...request, output: continuousOutput,
+	sources: [{ path: path.join(directory, "titres.md"), content: "# PARTIETEST\n\n## CHAPITRETEST\n\nTexte.\n\n# AUTREPARTIE" }],
+	project: parseProject({ cover: "cover.jpg", epub: {
+		headings: { h2: { "page-break-before": "auto", "bottom-rule": "text" } },
+		style: { "bottom-rule": "fixed", "bottom-rule-width": "5em", "bottom-rule-thickness": "0.125em", "bottom-rule-gap": "0.5em" },
+	} }, "Titres ensemble"),
+});
+const continuousFiles = (await exec("/usr/bin/unzip", ["-Z1", continuousOutput])).stdout.trim().split("\n");
+const continuousPages = await Promise.all(continuousFiles.filter(file => /\/ch\d+\.xhtml$/.test(file)).map(async file => (await exec("/usr/bin/unzip", ["-p", continuousOutput, file])).stdout));
+const partPage = continuousPages.find(page => /<h1[^>]*>PARTIETEST<\/h1>/.test(page));
+assert.match(partPage ?? "", /<h2[^>]*>CHAPITRETEST<\/h2>/, "Sans saut : le H2 reste dans le même fichier XHTML que le H1");
+assert.doesNotMatch(partPage, /<h1[^>]*>AUTREPARTIE<\/h1>|id="bookbinder-colophon"/, "La partie suivante et le colophon gardent leur propre page");
+await colophonNavigation(continuousOutput);
+const continuousCss = await Promise.all(continuousFiles.filter(file => file.endsWith(".css")).map(async file => (await exec("/usr/bin/unzip", ["-p", continuousOutput, file])).stdout));
+const flow = await evaluateInChrome(`(() => {
+	document.body.append(new DOMParser().parseFromString(${JSON.stringify(partPage)}, "application/xhtml+xml").querySelector("section"));
+	const css = document.createElement("style");
+	css.textContent = ${JSON.stringify(continuousCss.join("\n"))};
+	document.head.append(css);
+	const title = document.querySelector("h2"), paragraph = document.querySelector("p");
+	const words = document.createRange();
+	words.selectNodeContents(title);
+	const line = getComputedStyle(paragraph, "::after"), titleLine = getComputedStyle(title, "::after");
+	return { modernBreak: getComputedStyle(title).breakBefore, legacyBreak: getComputedStyle(title).pageBreakBefore,
+		words: words.getBoundingClientRect().width, titleWidth: parseFloat(titleLine.width), fixedWidth: parseFloat(line.width),
+		gap: parseFloat(line.marginTop), thickness: parseFloat(line.borderBottomWidth), fontSize: parseFloat(getComputedStyle(paragraph).fontSize) };
+})()`, directory);
+assert.equal(flow.modernBreak, "auto");
+assert.equal(flow.legacyBreak, "auto");
+assert.ok(Math.abs(flow.titleWidth - flow.words) < 1, "Le filet du H2 épouse la largeur du texte");
+assert.equal(flow.fixedWidth, 5 * flow.fontSize);
+assert.equal(flow.gap, 0.5 * flow.fontSize);
+assert.equal(flow.thickness, Math.floor(0.125 * flow.fontSize));
 const repeatedOutput = path.join(directory, "Titres repetes.epub");
 await exportEpub({ ...request, sources: [...repeatedSources, { path: path.join(directory, "colophon-existant.md"), content: "# Colophon {#bookbinder-colophon}\n\nUn chapitre du manuscrit." }], project: parseProject({ cover: "cover.jpg", epub: { "split-level": 1 } }, "Titres répétés"), output: repeatedOutput });
 const repeatedColophons = await colophonNavigation(repeatedOutput);

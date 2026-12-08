@@ -1,6 +1,6 @@
 import { getLocale, t } from "./i18n.ts";
 import { applyDefaultFont, defaultPdfFont, fontBase, fontChoices, fontFace, fontFamiliesInStyles, fontFamily, fontFilename, projectCss, resolveFontFamilies, type FontFaceInfo, type Presentation } from "./presentation";
-import { contextRules, folioStyle, noteReferenceStyle, footnoteIndexStyle, footnoteSeparatorStyle, sortedBookStyles, type BookStyle } from "./book-styles";
+import { contextRules, folioStyle, noteReferenceStyle, footnoteIndexStyle, footnoteSeparatorStyle, sortedBookStyles, supportsBottomRule, type BookStyle } from "./book-styles";
 import { mountFootnoteSeparator } from "./footnote-separator.ts";
 import { mountProjectTabs } from "./project-tabs";
 import { folioPage, millimetres, mountFolio, pdfMarginField } from "./page-layout.ts";
@@ -517,7 +517,7 @@ export class StyleEditor {
 			let sizeSource: HTMLSelectElement | undefined;
 			const headingOffset = !pdf && positionedHeading && property === "page-offset";
 			const automatic = !headingOffset && (!pdf || property === "line-height");
-			input.placeholder = automatic ? t("auto") : String(Math.round(numericValue * scale * 100) / 100); input.setAttribute("aria-label", label);
+			input.placeholder = automatic && !property.startsWith("bottom-rule-") ? t("auto") : String(Math.round(numericValue * scale * 100) / 100); input.setAttribute("aria-label", label);
 			input.dataset.property = property;
 			input.disabled = property === "font-size" && this.values()[property] === "body";
 			input.value = automatic && this.values()[property] === undefined ? "" : String(Math.round(numericValue * scale * 100) / 100);
@@ -642,6 +642,21 @@ export class StyleEditor {
 			if (!pdf && positionedHeading && property === "margin-top") continue;
 			number(property === "text-indent" ? paragraph : margins, t("labelUnit", { label, unit }), property, length(property), this.relativeUnits ? -100 : -300, this.relativeUnits ? 100 : 300, unit);
 		}
+		if (!pdf && blockStyle && supportsBottomRule(parentStyle)) {
+			const mode = String(this.values()["bottom-rule"] ?? "");
+			margins.classList.add("bookbinder-style-margins-with-rule");
+			select(margins, t("bottomRule"), { "": t("auto"), none: t("noBottomRule"), text: t("textWidth"), fixed: t("fixedWidth") }, mode, value => {
+				this.set("bottom-rule", value || undefined); this.renderToolbar();
+			});
+			if (mode === "text" || mode === "fixed") {
+				const controls = row(panels[1], "bookbinder-character-options");
+				const measure = (property: string, label: string, fallback: number, min: number, max: number) =>
+					number(controls, t("labelUnit", { label, unit: "em" }), property, parseFloat(String(this.values()[property] ?? fallback)), min, max, "em");
+				if (mode === "fixed") measure("bottom-rule-width", t("fixedWidth"), 6, 0.01, 100);
+				measure("bottom-rule-thickness", t("bottomRuleThickness"), 0.08, 0.01, 5);
+				measure("bottom-rule-gap", t("bottomRuleGap"), 0.3, 0, 100);
+			}
+		}
 		number(character, t("tracking"), "letter-spacing", effective ? length("letter-spacing") / parseFloat(String(effective["font-size"])) : this.emValue("letter-spacing"), -1000, 10000, "em", 1000);
 		select(panels[2], t("display"), { ...(!pdf ? { "": t("auto") } : {}), block: t("visible"), none: t("hidden") }, (effective?.display ?? this.values().display) === undefined ? "" : (effective?.display ?? this.values().display) === "none" ? "none" : "block", value => this.set("display", value === "block" && ["SPAN", "A"].includes(sample.tagName) ? "inline" : value || undefined));
 		if (positionable) {
@@ -654,11 +669,18 @@ export class StyleEditor {
 		if (blockStyle && parentStyle !== "section.footnotes p" && this.selected !== folioStyle.selector) {
 			const printHeading = pdf && (/^h[1-6]$/.test(parentStyle) || !!this.options.rules);
 			const current = String(effective?.["page-break-before"] ?? this.values()["page-break-before"] ?? "");
-			const options: Record<string, string> = printHeading ? { auto: t("noPageBreak"), always: t("nextPage"), left: t("evenPage"), right: t("oddPage") }
-				: { ...(!pdf ? { "": t("auto") } : {}), always: t("yes"), auto: t("no") };
-			const input = select(panels[2], t("pageBreakBefore"), options, positionedHeading && (!printHeading || !["always", "left", "right"].includes(current)) ? "always" : current, value => this.set("page-break-before", value || undefined));
+			const options: Record<string, string> = !pdf ? { "": t("auto"), auto: t("noPageBreak"), always: t("nextPage") }
+				: printHeading ? { auto: t("noPageBreak"), always: t("nextPage"), left: t("evenPage"), right: t("oddPage") }
+				: { always: t("yes"), auto: t("no") };
+			const input = select(panels[2], t("pageBreakBefore"), options, positionedHeading && (!printHeading || !["always", "left", "right"].includes(current)) ? "always" : current, value => {
+				if (!pdf && positionable && value === "auto") {
+					if (this.options.rules) this.values()["page-position"] = "normal";
+					else delete this.values()["page-position"];
+				}
+				this.set("page-break-before", value || undefined);
+				if (!pdf && positionable) this.renderToolbar();
+			});
 			input.dataset.property = "page-break-before";
-			input.disabled = positionedHeading && !printHeading;
 			if (positionedHeading && printHeading) input.querySelector<HTMLOptionElement>('[value="auto"]')!.disabled = true;
 		}
 		if (this.options.format === "pdf" && (heading && /^h[1-6]$/.test(parentStyle) || colophon)) {

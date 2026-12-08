@@ -309,7 +309,7 @@ class ProjectModal extends Modal {
 			delete settings.separator;
 			if (format !== "epub") settings["title-page"] = { copyright: this.projects[format].titlePage.copyright, "character-count": this.projects[format].titlePage.characterCount };
 			if (presentation.separator !== undefined) settings.separator = presentation.separator;
-			data[format] = format === "epub" ? { ...settings, css: this.project.css } : settings;
+			data[format] = format === "epub" ? { ...settings, css: this.project.css, "split-level": this.projects.epub.splitLevel } : settings;
 			parseProject(data, path.basename(this.directory), format);
 		}
 		parseProject(data, path.basename(this.directory));

@@ -200,8 +200,11 @@ assert.match(positionedCss, /page-break-before:always;break-before:page;margin-t
 assert.doesNotMatch(positionedCss, /page-position|page-offset|\dvh\b/);
 for (const format of ["pdf", "docx"]) assert.match(projectCss(positionedHeading, undefined, format), /padding-top:33\.3333vh/, "Print previews keep their proportional positioning");
 delete positionedHeading.headings.h2["page-position"];
-assert.match(projectCss(positionedHeading), /h2\{margin-top:2em;page-break-before:auto\}/);
+assert.match(projectCss(positionedHeading), /h2\{margin-top:2em;page-break-before:auto;break-before:auto\}/);
 assert.doesNotMatch(projectCss(positionedHeading), /padding-top/);
+for (const settings of [{ "bottom-rule": ["text"] }, { "bottom-rule-width": "-1em" }, { "bottom-rule-thickness": "1;display:none" }, { "bottom-rule-gap": "1000em" }]) {
+	assert.throws(() => parseProject({ epub: { style: settings } }, "Filet"), /bottom-rule/);
+}
 for (const value of ["middle", "red;}body{display:none", 2, ["one-third"]]) assert.throws(() => parseProject({ epub: { headings: { h2: { "page-position": value } } } }, "Livre"));
 assert.throws(() => parseProject({ epub: { style: { "page-position": "one-third" } } }, "Livre"));
 for (const offset of ["-1mm", "301mm", "15em", "1rem", "30%", "auto", "Infinity", ["50mm"], null, "50mm;}body{display:none"]) assert.throws(() => parseProject({ epub: { headings: { h3: { "page-offset": offset } } } }, "Invalid offset"), /page-offset/);

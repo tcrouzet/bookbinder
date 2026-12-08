@@ -187,5 +187,15 @@ function Reader(input)
     })
     blocks:extend(unique_identifiers(colophon, identifiers).blocks)
   end
-  return pandoc.Pandoc(contextual_styles(blocks, project.disabledRules, project.ruleDefinitions), metadata)
+  blocks = contextual_styles(blocks, project.disabledRules, project.ruleDefinitions)
+  if project.preamble then
+    local first = blocks[1]
+    if first and first.t == 'Header' then
+      if first.level > 1 then blocks = pandoc.utils.make_sections(false, nil, blocks) end
+    elseif not (first and first.t == 'Div' and first.content[1] and first.content[1].t == 'Header') then
+      -- Replace Pandoc's automatic book title with an invisible section boundary.
+      blocks:insert(1, pandoc.Header(1, {pandoc.Str('Bookbinder')}, pandoc.Attr(project.preamble, {'unnumbered', 'bookbinder-epub-preamble'})))
+    end
+  end
+  return pandoc.Pandoc(blocks, metadata)
 end

@@ -1,7 +1,7 @@
 import { t } from "./i18n.ts";
 import * as path from "node:path";
 import { isProjectNote } from "./project-view.ts";
-import { bookStyles, contextRules, folioStyle, noteReferenceStyle, footnoteIndexStyle, footnoteSeparatorStyle } from "./book-styles.ts";
+import { bookStyles, contextRules, folioStyle, noteReferenceStyle, footnoteIndexStyle, footnoteSeparatorStyle, supportsBottomRule } from "./book-styles.ts";
 import { footnoteSeparator } from "./footnote-separator.ts";
 import { millimetres, pdfPage } from "./page-layout.ts";
 import { defaultFilename, slugFilename } from "./filename.ts";
@@ -78,6 +78,17 @@ function styles(value: unknown, field: string, heading = false): Record<string, 
 	const separator = field.endsWith(".styles." + footnoteSeparatorStyle.selector);
 	const characterValues: Record<string, string[]> = { "vertical-align": ["baseline", "super", "sub"], "text-transform": ["none", "uppercase"], "font-variant": ["normal", "small-caps"] };
 	for (const [name, setting] of Object.entries(result)) {
+		if (name.startsWith("bottom-rule")) {
+			const rule = contextRules.find(rule => field === "epub.rules." + rule.selector);
+			const selector = rule?.pseudo ? "" : rule?.paragraph ?? (field === "epub.style" ? "p" : field.replace(/^epub\.(?:headings|styles)\./, ""));
+			const valid = name === "bottom-rule" ? setting === "none" || setting === "text" || setting === "fixed" :
+				["bottom-rule-width", "bottom-rule-thickness", "bottom-rule-gap"].includes(name) &&
+				typeof setting === "string" && /^(?:\d+(?:\.\d+)?|\.\d+)em$/.test(setting) &&
+				parseFloat(setting) <= (name === "bottom-rule-thickness" ? 5 : 100) &&
+				(name === "bottom-rule-gap" || parseFloat(setting) > 0);
+			if (!supportsBottomRule(selector) || !valid) throw new Error(t("fieldNameInvalidPresentationValue", { field, name }));
+			continue;
+		}
 		if (separator && !["width", "border-top-width", "color", "text-align", "display"].includes(name)) throw new Error(t("fieldNameUnknownSetting", { field, name }));
 		if (separator && ["width", "border-top-width"].includes(name)) {
 			if (typeof setting !== "string" && typeof setting !== "number") throw new Error(t("invalidFootnoteSeparator"));
@@ -103,7 +114,7 @@ function styles(value: unknown, field: string, heading = false): Record<string, 
 		}
 		if (setting === "body" && (!["font-family", "font-size"].includes(name) || /^(epub|pdf|docx)\.style$/.test(field))) throw new Error(t("fieldNameInvalidPresentationValue", { field, name }));
 		if (name === "page-break-before" && (/^(pdf|docx)\.headings\.h[1-6]$/.test(field) || heading && /^(pdf|docx)\./.test(field)) && !["auto", "always", "left", "right"].includes(String(setting))) throw new Error(t("fieldNameInvalidPresentationValue", { field, name }));
-		if (name === "page-position" && (heading || /^(epub|pdf|docx)\.headings\.h[1-6]$/.test(field) || /^(epub|pdf|docx)\.styles\.h1\.title$/.test(field) || field === "pdf.styles..bookbinder-colophon p") && (setting === "one-third" || /^(pdf|docx)\./.test(field) && setting === "normal")) {
+		if (name === "page-position" && (heading || /^(epub|pdf|docx)\.headings\.h[1-6]$/.test(field) || /^(epub|pdf|docx)\.styles\.h1\.title$/.test(field) || field === "pdf.styles..bookbinder-colophon p") && (setting === "one-third" || setting === "normal")) {
 			continue;
 		}
 		if (!styleProperties.has(name)) throw new Error(t("fieldNameUnknownSetting", { field: field, name: name }));
