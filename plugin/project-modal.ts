@@ -94,6 +94,7 @@ class ProjectModal extends Modal {
 		const cover = information.createEl("details");
 		cover.createEl("summary", { text: t("cover") });
 		this.image(cover, "cover", t("cover"), t("automatic"));
+		cover.createEl("p", { text: t("coverImageRecommendation"), cls: "bookbinder-muted" });
 		this.image(cover, "cover-background", t("backgroundImage"), t("noBackgroundImage"));
 		let fontBusy = true;
 		const fusion = information.createEl("details");

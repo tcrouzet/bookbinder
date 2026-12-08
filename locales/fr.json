@@ -116,6 +116,7 @@
   "couldNotSetTheFolderError": "Impossible de définir le dossier : {error}",
   "countKCharactersDate": "{count}k signes - {date}",
   "cover": "Couverture",
+  "coverImageRecommendation": "Pour la couverture EPUB, privilégiez un JPEG en portrait de 1 600 × 2 400 px (largeur × hauteur).",
   "create": "Créer",
   "createABookProject": "Créer un projet de livre",
   "createAVersion": "Créer une version",

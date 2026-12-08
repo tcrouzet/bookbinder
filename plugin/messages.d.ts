@@ -162,6 +162,7 @@ interface BookbinderMessages {
 	couldNotSetTheFolderError: string;
 	countKCharactersDate: string;
 	cover: string;
+	coverImageRecommendation: string;
 	create: string;
 	createABookProject: string;
 	createAVersion: string;

@@ -116,6 +116,7 @@
   "couldNotSetTheFolderError": "Could not set the folder: {error}",
   "countKCharactersDate": "{count}k characters - {date}",
   "cover": "Cover",
+  "coverImageRecommendation": "For an EPUB cover, use a portrait JPEG at 1,600 × 2,400 px (width × height).",
   "create": "Create",
   "createABookProject": "Create a book project",
   "createAVersion": "Create a version",
